@@ -1,0 +1,59 @@
+# Keep the cask on the latest stable Creator release named in the
+# sikarugir/Sikarugir RELEASES.md index. Commits only on change.
+name: Update Sikarugir cask
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh cask from release index
+        id: check
+        env:
+          RELEASES_INDEX_URL: https://raw.githubusercontent.com/sikarugir/Sikarugir/main/RELEASES.md
+        run: |
+          python3 - <<'PYEOF'
+          import hashlib, os, re, urllib.request
+          def get(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "sikarugir-tap-check"})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return r.read()
+          md = get(os.environ["RELEASES_INDEX_URL"]).decode("utf-8")
+          section = md.split("## Creator", 1)[1].split("\n## ", 1)[0] if "## Creator" in md else ""
+          entries = []
+          for m in re.finditer(r"^### v([0-9][^\s·]*)\s*·\s*(\d{4}-\d{2}-\d{2})([^\n]*)\n\s*-\s*\[(Creator-[^\]]+)\]\(<?([^)>\s]+)>?\)", section, re.M):
+              if "pre-release" in m.group(3).lower():
+                  continue
+              entries.append({"version": m.group(1), "date": m.group(2), "url": m.group(5)})
+          entries.sort(key=lambda e: e["date"], reverse=True)
+          if not entries:
+              raise SystemExit("No stable Creator entry parsed from index")
+          latest = entries[0]
+          sha = hashlib.sha256(get(latest["url"])).hexdigest()
+          path = "Casks/sikarugir.rb"
+          h = orig = open(path, encoding="utf-8").read()
+          h = re.sub(r'^(\s*version )"[^"]+"', r'\g<1>"' + latest["version"] + '"', h, flags=re.M)
+          h = re.sub(r'^(\s*sha256 )"[^"]+"', r'\g<1>"' + sha + '"', h, flags=re.M)
+          h = re.sub(r'^(\s*url )"[^"]+"', r'\g<1>"' + latest["url"] + '"', h, flags=re.M)
+          changed = h != orig
+          if changed:
+              open(path, "w", encoding="utf-8").write(h)
+          print(f"Latest v{latest['version']} sha256 {sha}; changed={changed}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"changed={'true' if changed else 'false'}\n")
+              f.write(f"version={latest['version']}\n")
+          PYEOF
+      - name: Commit and push
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          git config user.name "sikarugir-tap-bot"
+          git config user.email "site-bot@sikarugir.com"
+          git add Casks/sikarugir.rb
+          git diff --cached --quiet && echo "Nothing to commit." && exit 0
+          git commit -m "sikarugir ${{ steps.check.outputs.version }}"
+          git push
