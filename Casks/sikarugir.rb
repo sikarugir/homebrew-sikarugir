@@ -2,7 +2,7 @@ cask "sikarugir" do
   version "1.0.2"
   sha256 "e7852e78a02b6958708563e87aedf55986cbf6a7e6d6bcb3d661d8fccb15b7bd"
 
-  url "https://github.com/Sikarugir-App/Creator/releases/download/v#{version}/Creator-v#{version}.tar.xz"
+  url "https://github.com/Sikarugir-App/Creator/releases/download/v1.0.2/Creator-v1.0.2.tar.xz"
   name "Sikarugir Creator"
   desc "Porting tool, to make Windows programs/games into native apps"
   homepage "https://sikarugir.com/"
